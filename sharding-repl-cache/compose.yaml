@@ -1,0 +1,125 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]  # можно убрать AOF, если не нужен
+    ports:
+      - "6379:6379"   # опционально, если хочешь доступ с хоста
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+  # === Config RS (3 узла) ===
+  mongo-config:
+    image: mongo:6.0
+    container_name: mongo-config
+    command: ["mongod","--configsvr","--replSet","cfgrs","--port","27017","--bind_ip_all"]
+    volumes:
+      - mongo_config_data:/data/configdb
+    restart: unless-stopped
+
+  mongo-config-2:
+    image: mongo:6.0
+    command: ["mongod","--configsvr","--replSet","cfgrs","--port","27017","--bind_ip_all"]
+    volumes:
+      - mongo_config_2:/data/configdb
+    restart: unless-stopped
+
+  mongo-config-3:
+    image: mongo:6.0
+    command: ["mongod","--configsvr","--replSet","cfgrs","--port","27017","--bind_ip_all"]
+    volumes:
+      - mongo_config_3:/data/configdb
+    restart: unless-stopped
+
+  # === Shard1 RS (3 узла) ===
+  shard1:
+    image: mongo:6.0
+    container_name: shard1
+    command: ["mongod","--shardsvr","--replSet","shard1rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard1_data:/data/db
+    restart: unless-stopped
+
+  shard1-2:
+    image: mongo:6.0
+    command: ["mongod","--shardsvr","--replSet","shard1rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard1_2:/data/db
+    restart: unless-stopped
+
+  shard1-3:
+    image: mongo:6.0
+    command: ["mongod","--shardsvr","--replSet","shard1rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard1_3:/data/db
+    restart: unless-stopped
+
+  # === Shard2 RS (3 узла) ===
+  shard2:
+    image: mongo:6.0
+    container_name: shard2
+    command: ["mongod","--shardsvr","--replSet","shard2rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard2_data:/data/db
+    restart: unless-stopped
+
+  shard2-2:
+    image: mongo:6.0
+    command: ["mongod","--shardsvr","--replSet","shard2rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard2_2:/data/db
+    restart: unless-stopped
+
+  shard2-3:
+    image: mongo:6.0
+    command: ["mongod","--shardsvr","--replSet","shard2rs","--port","27017","--bind_ip_all"]
+    volumes:
+      - shard2_3:/data/db
+    restart: unless-stopped
+
+  # === mongos (указывает все 3 config-сервера) ===
+  mongos:
+    image: mongo:6.0
+    depends_on:
+      - mongo-config
+      - mongo-config-2
+      - mongo-config-3
+      - shard1
+      - shard2
+    command: [
+      "mongos",
+      "--configdb","cfgrs/mongo-config:27017,mongo-config-2:27017,mongo-config-3:27017",
+      "--bind_ip_all","--port","27017"
+    ]
+    ports:
+      - "27017:27017"
+    restart: unless-stopped
+
+  # === твой API ===
+  pymongo_api:
+    container_name: pymongo_api
+    build:
+      context: api_app
+    depends_on:
+      - mongos
+      - redis
+    environment:
+      MONGODB_URL: "mongodb://mongos:27017"
+      MONGODB_DATABASE_NAME: "somedb"
+      REDIS_URL: "redis://redis:6379"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  # существовавшие ранее
+  mongo_config_data:
+  shard1_data:
+  shard2_data:
+  # новые
+  mongo_config_2:
+  mongo_config_3:
+  shard1_2:
+  shard1_3:
+  shard2_2:
+  shard2_3:
+  redis_data:
